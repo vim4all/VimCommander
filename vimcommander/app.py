@@ -2,6 +2,7 @@
 
 import copy
 import fnmatch
+import html
 import os
 import posixpath
 import re
@@ -30,7 +31,7 @@ from .shelf import Shelf
 from .terminal import Terminal
 from .whichkey import WhichKey, pretty
 from .bar import BarItem, LaunchBar, default_items, default_terminal, item_for_path, run_command
-from . import icons, music, termshell, theme, trash, wsl, zoxide
+from . import flash, icons, music, termshell, theme, trash, wsl, zoxide
 from .jobs import QUEUED_OPS, JobsPanel
 from .fileops import HASHES, Job, SizeJob, unique_dest
 from .pane import (DIR_SIZES, NATURAL, SORT_KEYS, Entry, Pane, Results, child_name, human_size, select_rows,
@@ -143,6 +144,8 @@ STRING_OPTIONS = {
 }
 
 # Actions that are jumps: '' goes back to where the cursor was before the last one.
+# the status line's mode pill (Catppuccin colour names, as lualine colours vim's modes)
+STATUS_COLORS = {"NORMAL": "blue", "VISUAL": "mauve", "COMMAND": "peach", "SEARCH": "yellow", "JUMP": "pink"}
 JUMPS = {"first", "last", "percent", "search_next", "search_prev", "search_like",
          "search_like_back", "goto_mark", "group_next", "group_prev", "screen_top",
          "screen_middle", "screen_bottom"}
@@ -200,6 +203,7 @@ LOCAL_ONLY = "this works on folders of this computer, not on SSH folders"
 HELP = """\
 <b>Movement</b>: j/k, gg/G, 5j, 12G, Ctrl-d/u half page, Ctrl-f/b page, H/M/L screen top/middle/bottom
 &nbsp;&nbsp;fx / Fx = next/previous name starting with x, ; and , repeat it, zz/zt/zb scroll
+&nbsp;&nbsp;s = jump: type part of a name on screen, then the pink letter next to it (Enter = the nearest, Esc = stop)
 <b>Navigate</b>: h, - or Backspace = parent folder, l or Enter = open, gh or ~ = home
 &nbsp;&nbsp;Ctrl-o / Ctrl-i = back / forward in folder history, Ctrl-l = reload
 &nbsp;&nbsp;Tab, Ctrl-w w = other pane, Ctrl-w h / Ctrl-w l = left / right pane
@@ -311,6 +315,7 @@ HELP = """\
 &nbsp;&nbsp;:sort name|ext|size|time (-size = reverse) &nbsp; :sync (other pane goes here)
 &nbsp;&nbsp;:!CMD (run in this folder; %d %o %f %s are filled in) &nbsp; :42 (go to line) &nbsp; :help
 &nbsp;&nbsp;:shell (terminal here) &nbsp; :config (edit the config file; it reloads when saved)
+&nbsp;&nbsp;:colorscheme latte / frappe / macchiato / mocha / auto / system = switch the theme (auto: by the system's dark mode)
 &nbsp;&nbsp;:config backups = the kept copies of the config (one an hour while it changes, 10 kept), :config restore = put back the one under the cursor
 """
 
@@ -498,6 +503,7 @@ class MainWindow(QMainWindow):
         self._map_timer.timeout.connect(self.flush_keys)
         self._key_depth = 0  # maps running maps
         self._typed_command = ""  # the : command running, by its full name
+        self.flash = None  # the `s` jump while it takes the keys (flash.Jump)
         self.panes = [Pane(left, self.settings), Pane(right, self.settings)]
         self.active = 0
         # Registers: name -> ("copy" | "cut", paths). '"' is the unnamed one, which
@@ -646,7 +652,14 @@ class MainWindow(QMainWindow):
             pane.preview.graph.options_changed.connect(self.save_graph_options)
             pane.preview.markdown.open_requested.connect(self.on_note_link)
 
+        # The status line, as vim's lualine draws it: a mode pill on the left; on the
+        # right keys typed so far, register, tags, free space and a position pill.
         self.mode_label = QLabel()
+        self.mode_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.record_label = QLabel()
+        self.record_label.hide()
+        self.position_label = QLabel()
+        self._status_style = None  # (mode, palette) the pills were last styled for
         self.prompt_label = QLabel()
         self.cmdline = CommandLine()
         self.cmdline.setFrame(False)
@@ -663,12 +676,15 @@ class MainWindow(QMainWindow):
         self.message_label.setMinimumWidth(1)
 
         bar = QHBoxLayout()
-        bar.setContentsMargins(6, 2, 6, 2)
+        bar.setContentsMargins(4, 3, 4, 3)
+        bar.setSpacing(8)
         bar.addWidget(self.mode_label)
+        bar.addWidget(self.record_label)
         bar.addWidget(self.prompt_label)
         bar.addWidget(self.cmdline, 1)
         bar.addWidget(self.message_label, 1)
         bar.addWidget(self.info_label)
+        bar.addWidget(self.position_label)
 
         central = QWidget()
         layout = QVBoxLayout(central)
@@ -686,6 +702,9 @@ class MainWindow(QMainWindow):
 
         self.hide_cmdline()
         self.apply_config()
+        hints = QApplication.styleHints()
+        if hasattr(hints, "colorSchemeChanged"):  # Qt 6.5+: "theme": "auto" follows dark mode
+            hints.colorSchemeChanged.connect(self._color_scheme_changed)
         if os.path.isfile(self.rc_path()):
             QTimer.singleShot(0, lambda: self.ex_source(""))  # once the panes are set up
         grid = self.settings.get("grid")
@@ -764,6 +783,9 @@ class MainWindow(QMainWindow):
         """One key into the engine; runs the action it completes, then the key that
         ended a waiting map, if any."""
         while key:
+            if self.flash is not None:  # the `s` jump takes the keys until it ends
+                self.flash_key(key)
+                return
             action = self.engine.feed(key)
             key, self.engine.leftover = self.engine.leftover, None
             if action:
@@ -786,6 +808,51 @@ class MainWindow(QMainWindow):
         getattr(self, f"cmd_{name}")(Action(name, count, arg, register))
         if self.engine.mode == VISUAL:
             self.pane.select_range(self.visual_anchor, self.pane.row)
+        self.update_status()
+
+    # The `s` jump (flash.py)
+
+    def cmd_flash(self, a):
+        """s: type part of a visible name, then the label that appears next to it."""
+        pane = self.pane
+        names = pane.visible_names()
+        if not names:
+            self.show_message("Nothing to jump to")
+            return
+        self.flash = flash.Jump(names, pane.row)
+        pane.show_jump(self.flash)
+
+    def flash_key(self, key: str) -> None:
+        jump, pane = self.flash, self.pane
+        if key in ("<Esc>", "<C-c>", "<C-[>"):
+            self.end_flash()
+        elif key == "<BS>":
+            if jump.typed:
+                jump.back()
+                pane.show_jump(jump)
+            else:
+                self.end_flash()
+        elif key == "<CR>":  # the nearest match
+            row = jump.nearest()
+            self.end_flash()
+            if row is not None:
+                pane.set_cursor(row)
+        elif len(key) == 1 or key == "<Space>":
+            result = jump.key(" " if key == "<Space>" else key)
+            if result is False:
+                self.show_message(f"No visible name has {jump.typed + key!r}")
+            elif result is True:
+                pane.show_jump(jump)
+            else:
+                self.end_flash()
+                pane.set_cursor(result)
+        else:
+            self.end_flash()
+        self.update_status()
+
+    def end_flash(self) -> None:
+        self.flash = None
+        self.pane.show_jump(None)
         self.update_status()
 
     # Motions
@@ -3786,6 +3853,7 @@ class MainWindow(QMainWindow):
         self.cmdline.show()
         self.cmdline.setText(text)
         self.cmdline.setFocus()
+        self.update_status()  # COMMAND / SEARCH in the mode pill
 
     def hide_cmdline(self) -> None:
         # Focus first: hiding the focused line would hand the focus to the next
@@ -3794,6 +3862,8 @@ class MainWindow(QMainWindow):
         self.cmdline.hide()
         self.prompt_label.hide()
         self.message_label.show()
+        if hasattr(self, "position_label"):
+            self.update_status()
 
     def complete_cmdline(self, backwards: bool) -> None:
         """Tab / Shift-Tab on the ':' line: cycle through command names or paths."""
@@ -3822,6 +3892,9 @@ class MainWindow(QMainWindow):
             return [h for h in remote.ssh_hosts() if h.startswith(arg)], "ssh "
         if cmd == "config":
             return [w for w in ("backups", "restore") if w.startswith(arg)], "config "
+        if cmd == "colorscheme":
+            names = ["latte", "frappe", "macchiato", "mocha", "auto", "system"]
+            return [w for w in names if w.startswith(arg)], "colorscheme "
         if cmd in ("session", "delsession", "mksession"):
             names = sorted(self.settings.get("sessions") or {})
             return [n for n in names if n.startswith(arg)], cmd + " "
@@ -4203,6 +4276,31 @@ class MainWindow(QMainWindow):
     def ex_sync(self, arg): self.other.cd(self.pane.path)
 
     def ex_shell(self, arg): self.cmd_shell(None)
+
+    def _color_scheme_changed(self, *_):
+        if str(self.settings.get("theme") or "").strip().lower() == "auto":
+            self.apply_config()
+
+    def ex_colorscheme(self, arg):
+        """:colorscheme NAME switches the theme and saves it; alone it names the current one."""
+        name = arg.strip().lower()
+        current = str(self.settings.get("theme") or "")
+        if not name:
+            shown = current or "system"
+            if theme.resolve(current) != current.lower() and current:
+                shown += f" ({theme.resolve(current).removeprefix('catppuccin-')})"
+            self.show_message(f"colorscheme {shown}   (latte, frappe, macchiato, mocha, auto, system)")
+            return
+        value = "" if name in ("system", "default", "none") else name
+        if value and value != "auto" and theme.resolve(value) not in theme.THEMES:
+            self.show_message(f"No colorscheme {name}: latte, frappe, macchiato, mocha, auto or system")
+            return
+        if value and value != "auto":
+            value = theme.resolve(value)  # the full name, as the config lists it
+        self.settings["theme"] = value
+        self.apply_config()
+        self.save_settings({"theme": value})
+        self.show_message(f"colorscheme {value or 'system'}")
 
     def ex_config(self, arg):
         """:config edits the config file; :config backups lists its kept copies,
@@ -5123,7 +5221,7 @@ class MainWindow(QMainWindow):
                 bad.append(f"theme: {s.get('theme')}")
             icon_options = {"icons": "system" if s.get("icons") == "system" else "auto",
                             "font": str(s.get("icon_font") or "")}
-            icon_state = (icon_options, s.get("theme") or "")  # the bar's buttons are made again
+            icon_state = (icon_options, theme.resolve(s.get("theme")))  # the bar's buttons are made again
             if icon_options != icons.OPTIONS:
                 icons.OPTIONS.update(icon_options)
                 if hasattr(self, "shelf"):
@@ -5164,8 +5262,9 @@ class MainWindow(QMainWindow):
                 pane.set_active(i == self.active)
             self.set_highlight(self.hl_active)
             for w in (self.mode_label, self.prompt_label, self.cmdline, self.message_label,
-                      self.info_label):
+                      self.info_label, self.record_label, self.position_label):
                 w.setFont(font)
+            self._status_style = None  # the pills again, in the theme's colours
             self.terminal.set_font(text_font)
             self.text_font = text_font
             for pane in self.panes:
@@ -5320,28 +5419,60 @@ class MainWindow(QMainWindow):
         self.message_label.setText(text)
         self.message_label.setToolTip(text if len(text) > 60 else "")
 
+    def status_mode(self) -> str:
+        """The mode the status line shows."""
+        if getattr(self, "flash", None):
+            return "JUMP"
+        if self.cmdline.isVisible():
+            return "SEARCH" if self.prompt_label.text() == "/" else "COMMAND"
+        return "VISUAL" if self.engine.mode == VISUAL else "NORMAL"
+
+    def _style_status(self, mode: str) -> None:
+        """Colour the pills for `mode` (only when it or the theme changed: style
+        sheets are slow to set on every key)."""
+        key = (mode, icons.color("base").name(), icons.color("blue").name())
+        if key == self._status_style:
+            return
+        self._status_style = key
+        accent = icons.color(STATUS_COLORS.get(mode, "blue")).name()
+        dark = icons.color("crust").name() if icons.color("base").lightnessF() < 0.5 else icons.color("base").name()
+        radius = (self.mode_label.fontMetrics().height() + 2) // 2
+        self.mode_label.setStyleSheet(f"background: {accent}; color: {dark}; font-weight: bold;"
+                                      f"border-radius: {radius}px; padding: 1px 10px;")
+        self.position_label.setStyleSheet(f"background: {icons.color('surface0').name()}; color: {accent};"
+                                          f"border-radius: {radius}px; padding: 1px 10px;")
+        self.record_label.setStyleSheet(f"color: {icons.color('red').name()}; font-weight: bold;")
+
     def update_status(self) -> None:
-        mode = f"-- {self.engine.mode} --" if self.engine.mode == VISUAL else ""
-        if self.recording:
-            mode = (mode + "  " if mode else "") + f"recording @{self.recording.lower()}"
+        mode = self.status_mode()
+        self._style_status(mode)
         self.mode_label.setText(mode)
+        self.record_label.setVisible(bool(self.recording))
+        if self.recording:
+            self.record_label.setText(f"● REC @{self.recording.lower()}")
         pane = self.pane
         entries = pane.model.entries
         total = len(entries) - (1 if entries and entries[0].is_parent else 0)  # '..' is always first
-        tagged = len(pane.selected_entries())
-        parts = []
-        if self.engine.pending_display:
-            parts.append(self.engine.pending_display)
-        if self.register:
-            parts.append(f"[{self.register[0]}: {len(self.register[1])}]")
-        if tagged:
-            parts.append(f"{tagged} tagged")
-        parts.append(f"{pane.row + 1}/{len(pane.model.entries)}" if total else "empty")
-        if pane.free:
-            parts.append(pane.free)
-        self.info_label.setText("   ".join(parts))
-        self.update_quickview()
+        tagged = pane.selected_entries()
 
+        def part(text: str, colour: str) -> str:
+            return f"<span style='color:{icons.color(colour).name()}'>{html.escape(text)}</span>"
+
+        parts = []
+        if getattr(self, "flash", None):
+            parts.append(part(f"jump: {self.flash.typed}_", "pink"))
+        if self.engine.pending_display:
+            parts.append(part(self.engine.pending_display, "peach"))
+        if self.register:
+            parts.append(part(f'"{self.register[0]} {len(self.register[1])}', "mauve"))
+        if tagged:
+            size = sum(DIR_SIZES.get(e.path, 0) if e.is_dir else e.size for e in tagged)
+            parts.append(part(f"{len(tagged)} tagged · {human_size(size)}", "red"))
+        if pane.free:
+            parts.append(part(pane.free, "overlay1"))
+        self.info_label.setText("&nbsp;&nbsp;&nbsp;".join(parts))
+        self.position_label.setText(f"{pane.row + 1}/{len(entries)}" if total else "empty")
+        self.update_quickview()
 
 def show_exception(kind, value, tb) -> None:
     """Without a console (packaged build) errors would vanish; show them instead."""

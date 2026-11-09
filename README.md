@@ -147,7 +147,9 @@ If you know vim, most keys do what you expect:
 5. Type `:` for commands, for example `:cd ~/Documents` or `:mkdir new-folder`.
 6. Press `F1` at any time for the full key list.
 
-The status bar at the bottom shows the mode (`-- VISUAL --`), keys typed so far (`3y`), what's in the register, how many items are tagged, and the cursor position.
+The status line at the bottom is drawn like vim's lualine: on the left the mode in a coloured pill (NORMAL, VISUAL, COMMAND, SEARCH, JUMP), on the right keys typed so far (`3y`), what's in the register, how many items are tagged and their size, the free space, and the cursor position in a second pill.
+
+Each pane's header shows its path as links: click a folder in it to go there. It starts with a home or drive glyph and ends with the git branch, and tabs show a folder, git or search icon.
 
 ## Key reference
 
@@ -168,6 +170,7 @@ Keys work in the file panes. Unless noted, a count before a key repeats it or ap
 | `''` | back to where the cursor was before the last jump (`G`, `gg`, a search, a mark, `:cd`, `:z`…); again to return |
 | `fx` / `Fx` | next / previous name starting with `x` |
 | `;` / `,` | repeat the last `f` / `F` forward / backward |
+| `s` | jump: type part of a name on screen, and every name that has it gets a pink letter; press the letter to go there (`Enter` = the nearest, `Backspace` = one less, `Esc` = stop). Letters that could continue a name never become labels, so you can keep typing to narrow it down |
 | `zz` / `zt` / `zb` | scroll so the cursor is centred / at the top / at the bottom |
 | `w` / `b` | next / previous item (the same as `j` / `k` in the list; in the [thumbnail grid](#thumbnail-grid) left and right, while `j` / `k` move a row) |
 | `/pattern` / `?pattern` | incremental search forwards / backwards. The pattern is a regular expression (`\d+\.txt$`); with `*` or `?` and no other regex syntax it's a shell pattern (`*.jpg`). Smartcase: case is ignored unless you type a capital. `Enter` on an empty `/` repeats the last search |
@@ -260,7 +263,7 @@ Tagged items are highlighted. File operations act on the tagged items, or on the
 | `Shift-Del`, `DD` | delete permanently (asks first; can't be undone) |
 | `u` / `Ctrl-r` | undo / redo the last copy, move, rename, new folder / file or move to trash; `3u` undoes three. A new change clears what can be redone. The history is kept between runs ([trash and undo](#trash-and-undo)) |
 | `"x` before a command | use register `x`: `"ayy` yanks into `a`, `"Ayy` adds to it, `"ap` pastes it, `"a3dd` cuts 3 items into it. `"+` (or `"*`) is the system clipboard: `"+yy` / `"+dd` put files on it for Explorer, Finder or Nautilus to paste, `"+p` pastes files copied or cut there. See also `:set clipboard=unnamedplus` |
-| `qa` … `q` | record a macro into `a` (any letter or digit; `qA` adds to it). Every key is recorded, including what you type on the `:` line. The status bar shows `recording @a` |
+| `qa` … `q` | record a macro into `a` (any letter or digit; `qA` adds to it). Every key is recorded, including what you type on the `:` line. The status line shows `● REC @a` |
 | `@a`, `@@`, `5@a` | play macro `a`, play the last macro again, play it 5 times |
 | `cw`, `F2` | rename |
 | `cW` | rename with only the name selected, so the extension stays |
@@ -441,6 +444,7 @@ Vim's command-line keys work on the `:`, `/`, `?` and `=` lines:
 | `:qa`, `:qall`, `:quitall`, `:wqa`, `:xa` | quit |
 | `:set OPTION` | vim options, see below: `:set rnu`, `:set nonu`, `:set nu!` (toggle), `:set ic?` (show), several at once; `:set` alone lists them. Changes are saved |
 | `:noh`, `:nohlsearch` | clear the search highlight until the next search |
+| `:colorscheme NAME` | switch the [theme](#colors) and save it: `latte`, `frappe`, `macchiato`, `mocha` (the Catppuccin flavours), `auto` (Mocha in dark mode, Latte in light mode, following the system as it changes) or `system`; alone, it names the current one |
 | `:config` | open the config file in the editor; changes apply when you save it. `:config backups` lists the [kept copies](#configuration), `:config restore` puts back the one under the cursor (or the newest) |
 | `:help [TOPIC]`, `:h` | show the key reference; with a topic, only the lines that mention it (`:h Ctrl-w`) |
 | `:map`, `:nmap`, `:vmap`, `:noremap`, `:nnoremap`, `:vnoremap`, … | [map keys to keys](#maps-and-vimcommanderrc); alone, list the maps |
@@ -1110,7 +1114,7 @@ If the file has a syntax error, the app tells you and uses defaults. It saves no
 |---|---|
 | `window` | starting size in pixels, or start maximized (applies at start) |
 | `font` | font family and point size for the whole window; `""` / `0` = system default (applies at start) |
-| `theme` | `""` = the system look, `"catppuccin-mocha"` = [Catppuccin Mocha](https://catppuccin.com) for the whole window; see [Colors](#colors) |
+| `theme` | `""` = the system look; `"catppuccin-latte"`, `"catppuccin-frappe"`, `"catppuccin-macchiato"` or `"catppuccin-mocha"` = a [Catppuccin](https://catppuccin.com) flavour for the whole window; `"auto"` = Mocha while the system is in dark mode, Latte in light mode. `:colorscheme` switches it; see [Colors](#colors) |
 | `colors` | colors of the cursor, tagged items, search matches and more; see [Colors](#colors) |
 | `graph` | the [folder graph](#folder-graph): `enabled` (in quick view), `depth` (1–3), `size_by` (`"size"` or `"count"`), `mode` (`"tree"`, `"sunburst"`, `"treemap"`, `"timeline"`, `"types"`, `"notes"` or `"code"`), `max_nodes` (50–2000) |
 | `which_key_delay` | milliseconds after a prefix key before the [which-key](#which-key-and-command-palette) panel shows; `0` = never |

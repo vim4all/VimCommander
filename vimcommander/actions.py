@@ -17,6 +17,7 @@ ACTIONS = {
     "group_next": "next group (folders, each extension)", "group_prev": "previous group",
     "item_next": "next item (in the grid: right)", "item_prev": "previous item (in the grid: left)",
     "percent": "go to N% of the list",
+    "flash": "jump: type part of a visible name, then its label",
     "find_char": "next name starting with…", "find_char_back": "previous name starting with…",
     "repeat_find": "repeat f / F", "repeat_find_back": "repeat f / F backwards",
     "search": "search forward", "search_back": "search backward",
@@ -83,6 +84,8 @@ COMMANDS = {
     "bulkrename": ("bulkrename", "rename tagged (or all) items in an editor"),
     "cd": ("cd PATH", "change folder (- = previous)"),
     "compare": ("compare", "tag the differences between the two panes"),
+    "colorscheme": ("colorscheme [NAME]", "switch the theme: latte, frappe, macchiato, mocha, auto (by the system's "
+                    "dark mode) or system; alone: the current one"),
     "config": ("config [backups | restore]", "edit the config file; its kept copies: list them / put one back"),
     "delmarks": ("delmarks [LETTERS]", "delete marks"),
     "delsession": ("delsession NAME", "delete a saved session"),
@@ -207,7 +210,7 @@ def needs_argument(name: str) -> bool:
 # with these letters (:se = :set, :tabn = :tabnext); they win over other commands
 # starting the same way. Others need as many letters as make them unique.
 SHORTEST = {
-    "set": "se", "shell": "sh", "edit": "e", "help": "h", "quit": "q", "qall": "qa",
+    "set": "se", "colorscheme": "colo", "shell": "sh", "edit": "e", "help": "h", "quit": "q", "qall": "qa",
     "delete": "d", "yank": "y", "put": "pu", "normal": "norm", "messages": "mes", "pwd": "pw",
     "nohlsearch": "noh", "registers": "reg", "display": "di", "marks": "marks", "delmarks": "delm",
     "undo": "u", "redo": "red", "undolist": "undol", "sort": "sor", "filter": "filt",

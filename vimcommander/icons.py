@@ -48,6 +48,7 @@ GLYPHS = {
     "link": (0xF481, "sky"), "model": (0xF1B2, "lavender"), "chip": (0xF2DB, "teal"),
     "memmap": (0xF0E8, "teal"), "notebook": (0xE678, "peach"), "plot": (0xF1FE, "green"),
     "license": (0xE60A, "yellow"), "mail": (0xF0E0, "sky"), "code": (0xF1C9, "green"),
+    "search": (0xF002, "yellow"), "branch": (0xE0A0, "green"), "chevron": (0xF105, "overlay1"),
     # the music player's buttons and playlist
     "media_prev": (0xF04AE, "subtext1"), "media_next": (0xF04AD, "subtext1"),
     "media_play": (0xF040A, "green"), "media_pause": (0xF03E4, "green"),
@@ -305,3 +306,13 @@ def parse_spec(spec: str) -> QIcon | None:
     if colour not in MOCHA and not QColor.isValidColorName(colour):
         return None
     return QIcon(GlyphEngine(text, colour))
+
+
+def glyph_html(kind: str, colour: str | None = None) -> str:
+    """A glyph for rich text (labels), or "" without a Nerd Font or with system icons."""
+    family = nerd_family() if enabled() else ""
+    if not family:
+        return ""
+    code, default = GLYPHS[kind]
+    return (f"<span style=\"font-family: '{family}'; color: {color(colour or default).name()}\">"
+            f"&#x{code:X};</span>")

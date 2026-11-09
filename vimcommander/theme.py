@@ -31,6 +31,25 @@ LATTE = {
     "mantle": "#e6e9ef", "crust": "#dce0e8",
 }
 
+FRAPPE = {
+    "rosewater": "#f2d5cf", "flamingo": "#eebebe", "pink": "#f4b8e4", "mauve": "#ca9ee6",
+    "red": "#e78284", "maroon": "#ea999c", "peach": "#ef9f76", "yellow": "#e5c890",
+    "green": "#a6d189", "teal": "#81c8be", "sky": "#99d1db", "sapphire": "#85c1dc",
+    "blue": "#8caaee", "lavender": "#babbf1", "text": "#c6d0f5", "subtext1": "#b5bfe2",
+    "subtext0": "#a5adce", "overlay2": "#949cbb", "overlay1": "#838ba7", "overlay0": "#737994",
+    "surface2": "#626880", "surface1": "#51576d", "surface0": "#414559", "base": "#303446",
+    "mantle": "#292c3c", "crust": "#232634",
+}
+MACCHIATO = {
+    "rosewater": "#f4dbd6", "flamingo": "#f0c6c6", "pink": "#f5bde6", "mauve": "#c6a0f6",
+    "red": "#ed8796", "maroon": "#ee99a0", "peach": "#f5a97f", "yellow": "#eed49f",
+    "green": "#a6da95", "teal": "#8bd5ca", "sky": "#91d7e3", "sapphire": "#7dc4e4",
+    "blue": "#8aadf4", "lavender": "#b7bdf8", "text": "#cad3f5", "subtext1": "#b8c0e0",
+    "subtext0": "#a5adcb", "overlay2": "#939ab7", "overlay1": "#8087a2", "overlay0": "#6e738d",
+    "surface2": "#5b6078", "surface1": "#494d64", "surface0": "#363a4f", "base": "#24273a",
+    "mantle": "#1e2030", "crust": "#181926",
+}
+
 
 # The system look keeps its native widgets; only the line numbers lose the
 # raised header-cell look, so the gutter reads as part of the list.
@@ -113,8 +132,12 @@ QProgressBar::chunk {{ background: {m["blue"]}; border-radius: 4px; }}
 """
 
 
-def _mocha() -> dict:
-    m = MOCHA
+def _catppuccin(m: dict) -> dict:
+    light = m is LATTE
+    # terminal black / white: Catppuccin's own mapping, swapped on the light flavour
+    black, white, bright_black, bright_white = (
+        ("subtext1", "surface2", "subtext0", "surface1") if light else
+        ("surface1", "subtext1", "surface2", "subtext0"))
     return {
         "sheet": _sheet(m),
         "palette": {
@@ -149,9 +172,9 @@ def _mocha() -> dict:
         "sync": {">": m["blue"], "<": m["green"], "": m["overlay1"], "x": m["red"]},
         "activity": m["green"],
         "icons": m,  # file and bar icons (icons.py): colour names from this palette
-        "terminal": [m["surface1"], m["red"], m["green"], m["yellow"], m["blue"], m["pink"], m["teal"],
-                     m["subtext1"], m["surface2"], m["red"], m["green"], m["yellow"], m["blue"], m["pink"],
-                     m["teal"], m["subtext0"]],
+        "terminal": [m[black], m["red"], m["green"], m["yellow"], m["blue"], m["pink"], m["teal"],
+                     m[white], m[bright_black], m["red"], m["green"], m["yellow"], m["blue"], m["pink"],
+                     m["teal"], m[bright_white]],
         # code in quick view, as Catppuccin's own editor themes colour it
         "syntax": {"keyword": m["mauve"], "type": m["yellow"], "function": m["blue"], "string": m["green"],
                    "number": m["peach"], "comment": m["overlay2"], "preproc": m["pink"], "constant": m["peach"],
@@ -160,8 +183,36 @@ def _mocha() -> dict:
     }
 
 
-THEMES = {"catppuccin-mocha": _mocha}
-ALIASES = {"mocha": "catppuccin-mocha", "catppuccin": "catppuccin-mocha"}
+FLAVOURS = {"catppuccin-latte": LATTE, "catppuccin-frappe": FRAPPE, "catppuccin-macchiato": MACCHIATO,
+            "catppuccin-mocha": MOCHA}
+THEMES = {name: (lambda m=m: _catppuccin(m)) for name, m in FLAVOURS.items()}
+ALIASES = {"mocha": "catppuccin-mocha", "catppuccin": "catppuccin-mocha", "latte": "catppuccin-latte",
+           "frappe": "catppuccin-frappe", "frappé": "catppuccin-frappe", "catppuccin-frappé": "catppuccin-frappe",
+           "macchiato": "catppuccin-macchiato"}
+NAMES = ("auto", *FLAVOURS)  # what :colorscheme offers ("" = the system look)
+
+
+def system_dark() -> bool:
+    """The system is in dark mode (Windows / macOS / GNOME setting; else by its palette)."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QGuiApplication
+    scheme = getattr(QGuiApplication.styleHints(), "colorScheme", lambda: None)()  # Qt 6.5+
+    if scheme == getattr(Qt.ColorScheme, "Dark", None):
+        return True
+    if scheme == getattr(Qt.ColorScheme, "Light", None):
+        return False
+    window = (_system.get("palette") or QApplication.palette()).color(QPalette.ColorRole.Window)
+    return window.lightnessF() < 0.5
+
+
+def resolve(name) -> str:
+    """The theme a config value stands for: "" (system), a known name, or the value
+    itself when unknown. "auto" is Mocha in dark mode and Latte in light mode."""
+    name = str(name or "").strip().lower()
+    name = ALIASES.get(name, name)
+    if name == "auto":
+        return "catppuccin-mocha" if system_dark() else "catppuccin-latte"
+    return name
 
 _system: dict = {}  # the look before any theme: style name, palette, module colors
 _current: str | None = None  # None: nothing applied yet
@@ -175,7 +226,7 @@ def app() -> QApplication:
 
 def color_defaults(name: str) -> dict[str, str]:
     """The theme's defaults for the config's "colors" ({} for the system look)."""
-    name = ALIASES.get(name, name)
+    name = resolve(name)
     return THEMES[name]()["colors"] if name in THEMES else {}
 
 
@@ -190,7 +241,7 @@ def apply(name: str) -> bool:
     """Switch the app to theme `name` ("" = system). False if there is no such theme."""
     global _current
     from . import activity, diffview, graphview, grepdialog, icons, sync, syntax, termshell  # they import Qt widgets
-    name = ALIASES.get(str(name or "").strip().lower(), str(name or "").strip().lower())
+    name = resolve(name)
     if name and name not in THEMES:
         return False
     if name == _current:

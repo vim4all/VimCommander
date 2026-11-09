@@ -76,7 +76,7 @@ NORMAL_KEYS = {
     "v": "visual", "V": "visual", "gv": "reselect",
     "yy": "yank", "Y": "yank", "dd": "cut", "p": "paste", ".": "repeat",
     "yf": "yank_path", "yd": "yank_dir", "yn": "yank_name",
-    "<F3>": "view", "<F4>": "edit", "S": "shell",
+    "<F3>": "view", "<F4>": "edit", "S": "shell", "s": "flash",
     "<F5>": "copy_other", "<F6>": "move_other", "<A-F5>": "pack", "<A-F9>": "unpack", "gb": "branch",
     "<Del>": "trash", "<F8>": "trash", "<S-Del>": "delete", "u": "undo", "<C-r>": "redo",
     "<C-^>": "alternate", "ZZ": "quit", "ZQ": "quit", "<C-g>": "info", "gx": "open_system",

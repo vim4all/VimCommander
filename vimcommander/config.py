@@ -33,8 +33,9 @@ DEFAULTS = {
     "font": {"family": "", "size": 0},  # empty / 0 = system default
     # File lists, paths, command line and quick view. Empty family = best installed one.
     "monospace": {"enabled": True, "family": "", "size": 0},
-    # "" = the system look, "catppuccin-mocha" = Catppuccin Mocha (the whole window and
-    # the defaults of "colors", which still win where you change them)
+    # "" = the system look; "catppuccin-latte" / "-frappe" / "-macchiato" / "-mocha" =
+    # a Catppuccin flavour (the whole window and the defaults of "colors", which still
+    # win where you change them); "auto" = Mocha in dark mode, Latte in light mode
     "theme": "",
     # Colors: "#rrggbb", "#rrggbbaa" (aa = opacity, 00-ff) or a name like "red";
     # empty = the system theme's color.

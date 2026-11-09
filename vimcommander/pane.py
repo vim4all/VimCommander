@@ -5,6 +5,7 @@ can show a quick view of the other pane's file instead of its list.
 """
 
 import fnmatch
+import html
 import os
 import re
 import sys
@@ -14,7 +15,7 @@ from datetime import datetime
 from PySide6.QtCore import (QAbstractTableModel, QEvent, QFileInfo, QRect, QFileSystemWatcher, QItemSelection,
                             QItemSelectionModel, QMimeData, QModelIndex, QPoint, QSize, QStorageInfo, Qt,
                             QTimer, QUrl, Signal)
-from PySide6.QtGui import QColor, QDrag, QFont, QFontMetrics, QPalette
+from PySide6.QtGui import QColor, QDrag, QFont, QFontMetrics, QIcon, QPainter, QPalette
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFileIconProvider, QHBoxLayout,
                                QHeaderView, QLabel, QListView, QListWidget, QListWidgetItem, QMenu, QSizePolicy,
                                QSplitter,
@@ -835,6 +836,53 @@ def volume_label(v: QStorageInfo) -> str:
     return "   ".join(part for part in (root, name, space) if part)
 
 
+class JumpLabels(QWidget):
+    """The `s` jump's labels over a list or grid: items that don't match are
+    dimmed, each match gets its letter in a pill (see flash.py)."""
+
+    def __init__(self, view: QAbstractItemView):
+        super().__init__(view.viewport())
+        self.view = view
+        self.jump = None  # flash.Jump
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def show_jump(self, jump) -> None:
+        self.jump = jump
+        self.setGeometry(self.view.viewport().rect())
+        self.show()
+        self.raise_()
+        self.update()
+
+    def paintEvent(self, event):
+        jump = self.jump
+        if jump is None or not jump.typed:
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        model = self.view.model()
+        dim = icons.color("base")
+        dim.setAlpha(170)
+        matching = set(jump.rows)
+        for row in jump.names:
+            if row not in matching:
+                painter.fillRect(self.view.visualRect(model.index(row, 0)), dim)
+        font = QFont(self.view.font())
+        font.setBold(True)
+        painter.setFont(font)
+        metrics = QFontMetrics(font)
+        for label, row in jump.labels.items():
+            rect = self.view.visualRect(model.index(row, 0))
+            side = min(rect.height() - 2, metrics.height() + 2)
+            pill = QRect(rect.left() + 1, rect.top() + (rect.height() - side) // 2,
+                         metrics.horizontalAdvance("W") + 8, side)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(icons.color("pink"))
+            painter.drawRoundedRect(pill, side / 2.5, side / 2.5)
+            painter.setPen(icons.color("crust") if icons.color("base").lightnessF() < 0.5 else icons.color("base"))
+            painter.drawText(pill, Qt.AlignmentFlag.AlignCenter, label)
+        painter.end()
+
+
 class ColumnList(QListWidget):
     """A plain list of a folder's items, for the Miller columns."""
 
@@ -941,7 +989,12 @@ class Pane(QWidget):
         self.drive_button.setToolTip("Change drive (Alt-F1 / Alt-F2)")
         self.drive_button.clicked.connect(self.show_drive_menu)
         self.header = QLabel()
-        self.header.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        # the path as links: a click on a folder name goes there
+        self.header.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse
+                                            | Qt.TextInteractionFlag.LinksAccessibleByMouse)
+        self.header.setTextFormat(Qt.TextFormat.RichText)
+        self.header.linkActivated.connect(self._crumb_clicked)
+        self._crumbs: list[str] = []  # the folder of each link in the header
         # A long path must not make the pane wider than the divider allows.
         self.header.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.header.setMinimumWidth(40)
@@ -1131,27 +1184,97 @@ class Pane(QWidget):
             self.cd(self.results.root, select=name, record=False)
 
     def update_header(self) -> None:
+        """The path header (links to each folder in the path, then git branch, sort,
+        filter) and the tab's title and icon."""
+        dim = "overlay1"
         if self.results:
             n = len(self.model.entries) - 1
             extra = f"   [filter: {self.model.filter_text}]" if self.model.filter else ""
-            self.header.setText(f"[{self.results.title}]   {n} item(s) in {self._shown_path()}{extra}")
+            self._crumbs = []
+            self.header.setText(icons.glyph_html("search") + " " + html.escape(
+                f"[{self.results.title}]   {n} item(s) in {self._shown_path()}{extra}"))
             self.tabbar.setTabText(self.tab, self.results.title[:24])
             self.tabbar.setTabToolTip(self.tab, self.results.title)
+            self._tab_icon("search")
             return
-        sort = ""
-        if self.model.sort_by != "name" or self.model.sort_reverse:
-            sort = f"   [sort: {'-' if self.model.sort_reverse else ''}{self.model.sort_by}]"
-        if self.model.filter:
-            sort += f"   [filter: {self.model.filter_text}]"
+        extras = []
         if self.branch:
-            sort = f"   [git: {self.branch}]" + sort
+            extras.append((icons.glyph_html("branch") + " " if icons.glyph_html("branch") else "git: ")
+                          + html.escape(self.branch))
+        if self.model.sort_by != "name" or self.model.sort_reverse:
+            extras.append(f"sort: {'-' if self.model.sort_reverse else ''}{html.escape(self.model.sort_by)}")
+        if self.model.filter:
+            extras.append(f"filter: {html.escape(self.model.filter_text)}")
         if self.linked:
-            sort += "   [linked]"
-        self.header.setText(self._shown_path() + sort)
+            extras.append("linked")
+        tail = "".join(f"&nbsp;&nbsp;&nbsp;<span style='color: {icons.color(dim).name()}'>[{e}]</span>"
+                       if not e.startswith("<span") else f"&nbsp;&nbsp;&nbsp;{e}" for e in extras)
+        self.header.setText(self._crumbs_html() + tail)
         label = (remote.basename(self.path) or self.remote.host) if self.remote else \
             os.path.basename(self.path.rstrip("/\\")) or self.path
         self.tabbar.setTabText(self.tab, label if len(label) <= 24 else label[:22] + "…")
         self.tabbar.setTabToolTip(self.tab, self.path)
+        self._tab_icon("server" if self.remote else "folder_git" if self.branch else "folder")
+
+    def _tab_icon(self, kind: str) -> None:
+        self.tabbar.setTabIcon(self.tab, icons.icon(kind) if icons.enabled() else QIcon())
+
+    def _crumbs_html(self) -> str:
+        """The shown path with each folder a link (remote paths: plain text)."""
+        shown = self._shown_path()
+        if self.remote:
+            self._crumbs = []
+            return icons.glyph_html("server") + " " + html.escape(shown)
+        if self.archive:  # the zip's folder, the zip, then the folders inside it
+            zip_path, inner = self.archive
+            folders = self._path_folders(os.path.dirname(zip_path)) + [(os.path.basename(zip_path), zip_path)]
+            parts = [p for p in inner.replace("\\", "/").split("/") if p]
+            folders += [(parts[i], zip_path + "/" + "/".join(parts[:i + 1])) for i in range(len(parts))]
+        else:
+            folders = self._path_folders(self.path)
+        self._crumbs = [path for _, path in folders]
+        sep = icons.glyph_html("chevron")
+        sep = f"&nbsp;{sep}&nbsp;" if sep else f"<span style='color: {icons.color('overlay1').name()}'>{os.sep}</span>"
+        links = []
+        for i, (name, _) in enumerate(folders):
+            text = html.escape(name)
+            if i == 0:  # the root: home or a drive, with its glyph
+                glyph = icons.glyph_html("home" if name == "~" else "drive")
+                text = (glyph + "&nbsp;" if glyph else "") + text
+            links.append(f"<a href='{i}' style='color: {self._crumb_color()}; text-decoration: none'>{text}</a>")
+        return sep.join(links)
+
+    def _path_folders(self, path: str) -> list[tuple[str, str]]:
+        """(name, folder) for each step of a local path: "~" or the drive / "/" first."""
+        home = os.path.expanduser("~")
+        if path == home or child_name(home, path) is not None:
+            root, rest = home, path[len(home):]
+            out = [("~", home)]
+        else:
+            drive, rest = os.path.splitdrive(path)
+            if path.startswith("\\\\") and not drive:
+                drive = path
+            root = drive + os.sep if drive else os.sep
+            rest = path[len(root):] if path.startswith(root) else rest
+            out = [(drive or "/", root)]
+        current = root
+        for part in [p for p in re.split(r"[\\/]", rest) if p]:
+            current = os.path.join(current, part)
+            out.append((part, current))
+        return out
+
+    def _crumb_color(self) -> str:
+        if self.view.active:
+            text = COLORS.get("header_active_text")
+            return text.name() if text else self.palette().color(QPalette.ColorRole.HighlightedText).name()
+        return self.palette().color(QPalette.ColorRole.Text).name()
+
+    def _crumb_clicked(self, link: str) -> None:
+        if link.isdigit() and int(link) < len(self._crumbs):
+            target = self._crumbs[int(link)]
+            if os.path.normcase(target) != os.path.normcase(self.path):
+                self.cd(target)
+        self.view.setFocus()
 
     def set_git(self, kinds: dict[str, str], branch: str) -> None:
         self.model.git = kinds
@@ -1171,12 +1294,22 @@ class Pane(QWidget):
     def update_drive(self) -> None:
         if self.remote:
             self.drive_button.setText(("ssh " if not self.remote.is_ftp else "ftp ") + self.remote.host)
+            self._drive_icon("server")
             self.free = ""
             return
         info = QStorageInfo(self.archive[0] if self.archive else self.path)
         root = info.rootPath() if info.isValid() else ""
         self.drive_button.setText(root.rstrip("/\\") if WINDOWS else (root or "/"))
+        self._drive_icon("drive")
         self.free = f"{human_size(info.bytesAvailable())} free" if info.isValid() else ""
+
+    def _drive_icon(self, kind: str) -> None:
+        if icons.enabled():
+            self.drive_button.setIcon(icons.icon(kind))
+            self.drive_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        else:
+            self.drive_button.setIcon(QIcon())
+            self.drive_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
 
     def show_drive_menu(self) -> None:
         menu = QMenu(self)
@@ -1304,6 +1437,7 @@ class Pane(QWidget):
         for column in (self.parent_column, self.child_column):
             column.setFont(font)
             column.folder = None  # refill with the new font
+        self.match_playlist()
 
     # Miller columns
 
@@ -1413,6 +1547,25 @@ class Pane(QWidget):
         """Rows that j / k move: a whole line of tiles in the grid."""
         return self.grid.columns() if self.grid_mode else 1
 
+    def visible_names(self) -> dict[int, str]:
+        """Row -> shown name of the items on screen (not '..'), for the `s` jump."""
+        top, bottom = self.visible_range()
+        entries = self.model.entries
+        return {row: entries[row].shown or entries[row].name for row in range(max(top, 0), min(bottom, len(entries) - 1) + 1)
+                if not entries[row].is_parent}
+
+    def show_jump(self, jump) -> None:
+        """Draw the `s` jump's labels (None: remove them)."""
+        view = self.list_view
+        labels = getattr(view, "jump_labels", None)
+        if jump is None:
+            if labels is not None:
+                labels.hide()
+            return
+        if labels is None:
+            labels = view.jump_labels = JumpLabels(view)
+        labels.show_jump(jump)
+
     def visible_range(self) -> tuple[int, int]:
         """First and last rows on screen."""
         if self.grid_mode:
@@ -1464,9 +1617,20 @@ class Pane(QWidget):
     def show_playlist(self, view) -> None:
         """Show the playlist in place of the files (the view is kept, not owned)."""
         self.playlist = view
-        self.stack.addWidget(view)
+        self.stack.addWidget(view)  # first: moving it in resolves its fonts again
+        self.match_playlist()  # measured while the path header still shows
         self.stack.setCurrentWidget(view)
         self.header_box.hide()
+
+    def match_playlist(self) -> None:
+        """The playlist in the list's font and row height, its first row level with
+        the other pane's first file."""
+        if self.playlist is None:
+            return
+        header = self.view.horizontalHeader()
+        top = (self.header_box.sizeHint().height() if self.header_box.isHidden() else self.header_box.height()) \
+            + (header.height() if header.isVisible() else 0)
+        self.playlist.match(self.view.font(), self.view.verticalHeader().defaultSectionSize(), top)
 
     def close_playlist(self) -> None:
         view, self.playlist = self.playlist, None
@@ -1638,4 +1802,5 @@ class Pane(QWidget):
                 "padding: 3px 6px; font-weight: bold; border-radius: 4px;")
         else:
             self.header.setStyleSheet("padding: 3px 6px;")
+        self.update_header()  # the links' colour
         self.view.viewport().update()

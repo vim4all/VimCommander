@@ -22,7 +22,7 @@ if backend := music.audio_backend(dict(os.environ), sys.platform):  # before QtM
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QFont, QPainter
 from PySide6.QtMultimedia import QAudio, QAudioOutput, QMediaPlayer
-from PySide6.QtWidgets import (QAbstractItemView, QDockWidget, QHBoxLayout, QLabel, QListWidget,
+from PySide6.QtWidgets import (QAbstractItemView, QDockWidget, QFrame, QHBoxLayout, QLabel, QListWidget,
                                QListWidgetItem, QMenu, QSizePolicy, QSlider, QStyle, QStyleOptionSlider,
                                QToolButton, QVBoxLayout, QWidget)
 
@@ -638,6 +638,7 @@ class PlaylistView(QWidget):
         # then moved to make room for it
         self.header.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.list = PlaylistList()
+        self.list.setFrameShape(QFrame.Shape.NoFrame)  # rows start where the file list's do
         self.list.key_command.connect(self._key_command)
         self.list.files_dropped.connect(lambda paths: self.player.add(music.collect(paths)))
         self.list.itemActivated.connect(lambda item: self.player.play_index(self.list.row(item)))
@@ -647,11 +648,22 @@ class PlaylistView(QWidget):
         box.addWidget(self.header)
         box.addWidget(self.list)
         self.setFocusProxy(self.list)
+        self._row_height = 0  # the file list's (match())
         self._shown: list[str] = []  # the tracks the items were made from
         self._marked = -1
         player.track_changed.connect(self.refresh)
         player.playing_changed.connect(lambda _: self._update_header())
         player.options_changed.connect(self._update_header)
+        self.refresh()
+
+    def match(self, font: QFont, row_height: int, top: int) -> None:
+        """Look like the file list next to it: its font and row height, and the
+        first track level with its first row (`top` = its path and column headers)."""
+        self.list.setFont(font)
+        self.header.setFont(font)
+        self._row_height = row_height
+        self.header.setFixedHeight(max(top, self.header.fontMetrics().height()))
+        self._shown = []  # make the items again, in the new size
         self.refresh()
 
     def refresh(self) -> None:
@@ -667,6 +679,8 @@ class PlaylistView(QWidget):
                 else:
                     item = QListWidgetItem(f"  {n:>3}  {name}")  # "▶ " goes over the first two
                 item.setToolTip(p.tracks[n - 1])
+                if self._row_height:
+                    item.setSizeHint(QSize(0, self._row_height))
                 self.list.addItem(item)
             self._shown = list(p.tracks)
             self._marked = -1

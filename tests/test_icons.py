@@ -62,6 +62,23 @@ class IconsTest(unittest.TestCase):
             icons.OPTIONS["icons"] = "auto"
         self.assertIs(icon_for(item, style), icons.icon("home"))
 
+    def test_path_links(self):
+        import os
+        import tempfile
+        from unittest import mock
+        from vimcommander.pane import Pane
+        with tempfile.TemporaryDirectory() as home:
+            inner = os.path.join(home, "a", "b")
+            os.makedirs(inner)
+            with mock.patch("os.path.expanduser", lambda p: home if p == "~" else p):
+                pane = Pane(inner)
+                self.assertEqual([n for n, _ in pane._path_folders(inner)], ["~", "a", "b"])
+                self.assertEqual(pane._crumbs, [home, os.path.join(home, "a"), inner])
+                self.assertIn("<a href='1'", pane.header.text())
+                pane._crumb_clicked("1")  # a click on "a" goes there
+                self.assertEqual(pane.path, os.path.join(home, "a"))
+                self.assertEqual([n for n, _ in pane._path_folders("/usr/lib")], ["/", "usr", "lib"])
+
 
 if __name__ == "__main__":
     unittest.main()
