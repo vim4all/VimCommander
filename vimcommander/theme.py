@@ -20,17 +20,16 @@ MOCHA = {
     "surface2": "#585b70", "surface1": "#45475a", "surface0": "#313244", "base": "#1e1e2e",
     "mantle": "#181825", "crust": "#11111b",
 }
-# Latte, the light flavour: file icons in the system look on a light background
-LATTE = {
-    "rosewater": "#dc8a78", "flamingo": "#dd7878", "pink": "#ea76cb", "mauve": "#8839ef",
-    "red": "#d20f39", "maroon": "#e64553", "peach": "#fe640b", "yellow": "#df8e1d",
-    "green": "#40a02b", "teal": "#179299", "sky": "#04a5e5", "sapphire": "#209fb5",
-    "blue": "#1e66f5", "lavender": "#7287fd", "text": "#4c4f69", "subtext1": "#5c5f77",
-    "subtext0": "#6c6f85", "overlay2": "#7c7f93", "overlay1": "#8c8fa1", "overlay0": "#9ca0b0",
-    "surface2": "#acb0be", "surface1": "#bcc0cc", "surface0": "#ccd0da", "base": "#eff1f5",
-    "mantle": "#e6e9ef", "crust": "#dce0e8",
+# Macchiato and Frappé, the two lighter dark flavours
+MACCHIATO = {
+    "rosewater": "#f4dbd6", "flamingo": "#f0c6c6", "pink": "#f5bde6", "mauve": "#c6a0f6",
+    "red": "#ed8796", "maroon": "#ee99a0", "peach": "#f5a97f", "yellow": "#eed49f",
+    "green": "#a6da95", "teal": "#8bd5ca", "sky": "#91d7e3", "sapphire": "#7dc4e4",
+    "blue": "#8aadf4", "lavender": "#b7bdf8", "text": "#cad3f5", "subtext1": "#b8c0e0",
+    "subtext0": "#a5adcb", "overlay2": "#939ab7", "overlay1": "#8087a2", "overlay0": "#6e738d",
+    "surface2": "#5b6078", "surface1": "#494d64", "surface0": "#363a4f", "base": "#24273a",
+    "mantle": "#1e2030", "crust": "#181926",
 }
-
 FRAPPE = {
     "rosewater": "#f2d5cf", "flamingo": "#eebebe", "pink": "#f4b8e4", "mauve": "#ca9ee6",
     "red": "#e78284", "maroon": "#ea999c", "peach": "#ef9f76", "yellow": "#e5c890",
@@ -40,14 +39,15 @@ FRAPPE = {
     "surface2": "#626880", "surface1": "#51576d", "surface0": "#414559", "base": "#303446",
     "mantle": "#292c3c", "crust": "#232634",
 }
-MACCHIATO = {
-    "rosewater": "#f4dbd6", "flamingo": "#f0c6c6", "pink": "#f5bde6", "mauve": "#c6a0f6",
-    "red": "#ed8796", "maroon": "#ee99a0", "peach": "#f5a97f", "yellow": "#eed49f",
-    "green": "#a6da95", "teal": "#8bd5ca", "sky": "#91d7e3", "sapphire": "#7dc4e4",
-    "blue": "#8aadf4", "lavender": "#b7bdf8", "text": "#cad3f5", "subtext1": "#b8c0e0",
-    "subtext0": "#a5adcb", "overlay2": "#939ab7", "overlay1": "#8087a2", "overlay0": "#6e738d",
-    "surface2": "#5b6078", "surface1": "#494d64", "surface0": "#363a4f", "base": "#24273a",
-    "mantle": "#1e2030", "crust": "#181926",
+# Latte, the light flavour (also the file icons in the system look on a light background)
+LATTE = {
+    "rosewater": "#dc8a78", "flamingo": "#dd7878", "pink": "#ea76cb", "mauve": "#8839ef",
+    "red": "#d20f39", "maroon": "#e64553", "peach": "#fe640b", "yellow": "#df8e1d",
+    "green": "#40a02b", "teal": "#179299", "sky": "#04a5e5", "sapphire": "#209fb5",
+    "blue": "#1e66f5", "lavender": "#7287fd", "text": "#4c4f69", "subtext1": "#5c5f77",
+    "subtext0": "#6c6f85", "overlay2": "#7c7f93", "overlay1": "#8c8fa1", "overlay0": "#9ca0b0",
+    "surface2": "#acb0be", "surface1": "#bcc0cc", "surface0": "#ccd0da", "base": "#eff1f5",
+    "mantle": "#e6e9ef", "crust": "#dce0e8",
 }
 
 
@@ -133,6 +133,7 @@ QProgressBar::chunk {{ background: {m["blue"]}; border-radius: 4px; }}
 
 
 def _catppuccin(m: dict) -> dict:
+    """A whole theme from one Catppuccin flavour's palette."""
     light = m is LATTE
     # terminal black / white: Catppuccin's own mapping, swapped on the light flavour
     black, white, bright_black, bright_white = (
@@ -152,7 +153,7 @@ def _catppuccin(m: dict) -> dict:
         "disabled": {"WindowText": m["overlay0"], "Text": m["overlay0"],
                      "ButtonText": m["overlay0"], "Highlight": m["surface1"]},
         "colors": {  # the config's "colors" section
-            "cursor": m["blue"], "cursor_text": m["crust"], "cursor_inactive": m["blue"] + "40",
+            "cursor": m["blue"], "cursor_text": m["base"] if light else m["crust"], "cursor_inactive": m["blue"] + "40",
             "tagged": m["red"], "tagged_background": m["red"] + "26",
             "search": m["yellow"] + "55", "hidden": m["overlay0"], "folder": m["blue"],
             "header_active": m["surface0"], "header_active_text": m["blue"],
