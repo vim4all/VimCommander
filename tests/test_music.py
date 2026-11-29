@@ -106,6 +106,7 @@ class _Media:
     def setPlaybackRate(self, rate): self.rate = rate
     def setPitchCompensation(self, on): self.pitch = on
     def duration(self): return 200_000
+    def setAudioBufferOutput(self, output): self.buffers = output
 
     def playbackState(self):
         from PySide6.QtMultimedia import QMediaPlayer
@@ -173,7 +174,8 @@ class PlayerTest(unittest.TestCase):
 
     def test_volume_is_clamped(self):
         self.player.set_volume(150)
-        self.assertEqual(self.player.options(), {"volume": 100, "shuffle": False, "repeat": "all", "speed": 1.0})
+        self.assertEqual(self.player.options(), {"volume": 100, "shuffle": False, "repeat": "all", "speed": 1.0,
+                                                  "visualizer": True})
 
     def test_speed(self):
         p = self.player
@@ -201,6 +203,85 @@ class PlayerTest(unittest.TestCase):
         self.assertEqual(bar.shuffle_button.icon().cacheKey(), icons.icon("shuffle").cacheKey())
         p.set_repeat("one")
         self.assertEqual(bar.repeat_button.icon().cacheKey(), icons.icon("repeat_one").cacheKey())
+
+    def test_bars(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QApplication
+        from vimcommander import spectrum
+        from vimcommander.player import PlaylistView
+        if not spectrum.available():
+            self.skipTest("numpy not installed")
+        QApplication.instance() or QApplication([])
+        p = self.player
+        p.load(self.tracks)
+        self.assertTrue(p.options()["visualizer"])
+        view = PlaylistView(p)
+        view.show()
+        # samples go to the spectrum only while the bars are on screen
+        self.assertIsNotNone(self.media.buffers)
+        QTest.keyClick(view.list, Qt.Key.Key_V)
+        self.assertFalse(view.bars.isVisibleTo(view))
+        self.assertIsNone(self.media.buffers)
+        self.assertFalse(p.options()["visualizer"])
+        QTest.keyClick(view.list, Qt.Key.Key_V)
+        self.assertIsNotNone(self.media.buffers)
+        view.hide()
+        self.assertIsNone(self.media.buffers)
+        self.assertIsNotNone(p.now_us())  # _Media always plays
+
+
+class SpectrumTest(unittest.TestCase):
+    def setUp(self):
+        from vimcommander import spectrum
+        if not spectrum.available():
+            self.skipTest("numpy not installed")
+        import numpy
+        self.np, self.spectrum = numpy, spectrum
+
+    def sine(self, hz, seconds=0.5, start=0):
+        n = int(self.spectrum.RATE * seconds)
+        t = (self.np.arange(n) + start) / self.spectrum.RATE
+        return (0.3 * self.np.sin(2 * self.np.pi * hz * t)).astype(self.np.float32)
+
+    def test_band_edges(self):
+        edges = self.spectrum.band_edges(48)
+        self.assertEqual(len(edges), 48)
+        for (a, b), (c, _) in zip(edges, edges[1:]):
+            self.assertLess(a, b)  # every band has a bin
+            self.assertLessEqual(a, c)  # rising
+        self.assertLessEqual(edges[-1][1], self.spectrum.WINDOW // 2)
+
+    def test_tone_lights_its_band(self):
+        sp = self.spectrum.Spectrum(32)
+        sp.feed(self.sine(440), 0)
+        for _ in range(5):
+            bars = sp.frame(400_000, 0.025)
+        top = max(range(32), key=lambda i: bars[i])
+        a, b = sp.edges[top]
+        hz = lambda k: k * self.spectrum.RATE / self.spectrum.WINDOW
+        self.assertTrue(hz(a) - 25 <= 440 <= hz(b) + 25, (top, hz(a), hz(b)))
+        self.assertGreater(bars[top], 0.8)  # scaled up to the top
+        self.assertLess(bars[0], 0.2)
+        # stopped: the bars fall back down
+        for _ in range(60):
+            sp.frame(None, 0.025)
+        self.assertTrue(sp.resting())
+
+    def test_feed_and_seek(self):
+        sp = self.spectrum.Spectrum(16)
+        rate = self.spectrum.RATE
+        sp.feed(self.sine(100, 0.1), 0)
+        sp.feed(self.sine(100, 0.1, rate // 10), 100_000)  # follows on
+        self.assertEqual(len(sp.chunks), 2)
+        self.assertEqual(sp.end_us(), 200_000)
+        window = sp.window_at(200_000)
+        self.assertTrue(self.np.allclose(window[-10:], sp.chunks[-1][1][-10:]))
+        self.assertTrue(self.np.all(sp.window_at(0) == 0))  # before the first sample
+        sp.feed(self.sine(100, 0.1), 5_000_000)  # a seek: the old samples go
+        self.assertEqual(len(sp.chunks), 1)
+        sp.set_bands(40)
+        self.assertEqual((sp.bands, len(sp.frame(5_050_000, 0.025))), (40, 40))
 
 
 if __name__ == "__main__":

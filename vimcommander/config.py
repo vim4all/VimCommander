@@ -79,7 +79,7 @@ DEFAULTS = {
     "share": {"port": 0, "minutes": 15, "upload": True},
     # The music player (gm): volume 0-100, shuffle, repeat "all" | "one" | "off", speed 0.25-4
     # (pitch kept); it saves them itself
-    "player": {"volume": 70, "shuffle": False, "repeat": "all", "speed": 1.0},
+    "player": {"volume": 70, "shuffle": False, "repeat": "all", "speed": 1.0, "visualizer": True},
     # Folder rules for :rules, e.g. {"folder": "~/Downloads", "match": "*.pdf",
     # "older_than_days": 7, "action": "move", "to": "~/Documents/PDF"}; see the README.
     "rules": [],

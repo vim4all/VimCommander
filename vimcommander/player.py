@@ -13,20 +13,21 @@ player is first used and says what to install if it's missing.
 
 import os
 import sys
+import time
 
 from . import music
 
 if backend := music.audio_backend(dict(os.environ), sys.platform):  # before QtMultimedia starts
     os.environ["QT_AUDIO_BACKEND"] = backend
 
-from PySide6.QtCore import QEvent, QObject, QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QFont, QPainter
-from PySide6.QtMultimedia import QAudio, QAudioOutput, QMediaPlayer
+from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QFont, QLinearGradient, QPainter
+from PySide6.QtMultimedia import QAudio, QAudioBufferOutput, QAudioFormat, QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (QAbstractItemView, QDockWidget, QFrame, QHBoxLayout, QLabel, QListWidget,
                                QListWidgetItem, QMenu, QSizePolicy, QSlider, QStyle, QStyleOptionSlider,
                                QToolButton, QVBoxLayout, QWidget)
 
-from . import icons
+from . import icons, spectrum
 
 REPEAT_MODES = ("all", "one", "off")
 SPEEDS = (0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0)  # what faster / slower step through
@@ -54,6 +55,11 @@ class Player(QObject):
         self._media: QMediaPlayer | None = None
         self._output: QAudioOutput | None = None
         self._errors = 0  # tracks that failed in a row: stop when all did
+        self.visualizer = bool(options.get("visualizer", True))  # the bars under the playlist
+        self.spectrum = spectrum.Spectrum() if spectrum.available() else None
+        self._listening = False  # the bars are on screen: decoded samples go to self.spectrum
+        self._buffers: QAudioBufferOutput | None = None
+        self._clock = (0.0, 0)  # (time.monotonic(), position in ms) at the last position change
 
     # The QMediaPlayer, made when first needed
 
@@ -67,10 +73,57 @@ class Player(QObject):
             self._media.mediaStatusChanged.connect(self._on_status)
             self._media.playbackStateChanged.connect(
                 lambda s: self.playing_changed.emit(s == QMediaPlayer.PlaybackState.PlayingState))
-            self._media.positionChanged.connect(lambda p: self.position_changed.emit(p, self.duration))
+            self._media.positionChanged.connect(self._on_position)
             self._media.durationChanged.connect(lambda d: self.position_changed.emit(self.position, d))
             self._media.errorOccurred.connect(self._on_error)
+            self._attach_buffers()
         return self._media
+
+    # Samples for the bars (spectrum.py)
+
+    def set_listening(self, on: bool) -> None:
+        """Send the decoded samples to self.spectrum while the bars are shown (only then:
+        the copies cost a little)."""
+        on = on and self.spectrum is not None
+        if on != self._listening:
+            self._listening = on
+            self._attach_buffers()
+
+    def _attach_buffers(self) -> None:
+        if self._media is None:
+            return  # media() calls this again when it makes the player
+        if self._listening and self._buffers is None:
+            fmt = QAudioFormat()
+            fmt.setSampleFormat(QAudioFormat.SampleFormat.Float)
+            fmt.setChannelCount(1)
+            fmt.setSampleRate(spectrum.RATE)
+            self._buffers = QAudioBufferOutput(fmt, self)
+            self._buffers.audioBufferReceived.connect(self._on_buffer)
+            self._media.setAudioBufferOutput(self._buffers)
+        elif not self._listening and self._buffers is not None:
+            self._media.setAudioBufferOutput(None)  # type: ignore[arg-type]  # None detaches it
+            self._buffers.deleteLater()
+            self._buffers = None
+            if self.spectrum is not None:
+                self.spectrum.clear()
+
+    def _on_buffer(self, buffer) -> None:
+        if self.spectrum is not None and buffer.isValid():
+            self.spectrum.feed(buffer.constData(), buffer.startTime())
+
+    def _on_position(self, position: int) -> None:
+        self._clock = (time.monotonic(), position)
+        self.position_changed.emit(position, self.duration)
+
+    def now_us(self) -> int | None:
+        """The media time being heard now, in µs (None when not playing). The
+        position moves in steps of a decoded buffer (~90 ms), so the time since
+        the last step is added, at most one step's worth."""
+        if not self.playing:
+            return None
+        at, position = self._clock
+        ahead = min(0.12, time.monotonic() - at) * self._speed
+        return int((position / 1000 + ahead) * 1_000_000)
 
     def release(self) -> None:
         """Stop and let go of the audio device (at exit)."""
@@ -140,7 +193,13 @@ class Player(QObject):
                 self._media.setPitchCompensation(True)
 
     def options(self) -> dict:
-        return {"volume": self._volume, "shuffle": self.shuffle, "repeat": self.repeat, "speed": self._speed}
+        return {"volume": self._volume, "shuffle": self.shuffle, "repeat": self.repeat, "speed": self._speed,
+                "visualizer": self.visualizer}
+
+    def set_visualizer(self, on: bool) -> None:
+        if on != self.visualizer:
+            self.visualizer = on
+            self.options_changed.emit()
 
     # Commands
 
@@ -524,7 +583,7 @@ class PlayerBar(QDockWidget):
 
 class PlaylistList(QListWidget):
     """The tracks, with vim keys; everything it can't do itself goes out as key_command."""
-    key_command = Signal(str)  # "play", "toggle", "next", "prev", "remove", "back", "close", "seek+", "seek-"
+    key_command = Signal(str)  # "play", "toggle", "next", "prev", "remove", "back", "close", "seek+", "seek-", "bars"…
     files_dropped = Signal(list)
 
     def __init__(self):
@@ -616,10 +675,84 @@ class PlaylistList(QListWidget):
             self.key_command.emit("shuffle")
         elif text == "r":
             self.key_command.emit("repeat")
+        elif text == "v":
+            self.key_command.emit("bars")
         elif text == "o" or text == ":":
             self.key_command.emit(text)  # o = show the file in the pane, : = command line
         else:
             super().keyPressEvent(event)
+
+
+class Bars(QWidget):
+    """cava-like spectrum bars under the playlist (v toggles them). spectrum.py does the
+    sums; this asks it for a frame every FRAME_MS while music plays or bars still fall,
+    and listens to the samples only while shown."""
+    FRAME_MS = 25
+    ROWS = 5  # as tall as this many playlist rows
+    MAX_BARS = 96
+
+    def __init__(self, player: Player, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.player = player
+        self.heights: list[float] = []
+        self._last = time.monotonic()
+        self.timer = QTimer(self)
+        self.timer.setInterval(self.FRAME_MS)
+        self.timer.timeout.connect(self._tick)
+        player.playing_changed.connect(lambda _: self._wake())
+        self.setFixedHeight(self.ROWS * (self.fontMetrics().height() + 6))
+
+    def showEvent(self, event):
+        self.player.set_listening(True)
+        self._wake()
+        super().showEvent(event)
+
+    def hideEvent(self, event):
+        self.player.set_listening(False)
+        self.timer.stop()
+        super().hideEvent(event)
+
+    def _wake(self) -> None:
+        if self.isVisible() and not self.timer.isActive():
+            self._last = time.monotonic()
+            self.timer.start()
+
+    def _geometry(self) -> tuple[int, int, int]:
+        """Bar width, gap and how many fit."""
+        bar = max(3, self.fontMetrics().horizontalAdvance("M"))
+        gap = max(1, bar // 3)
+        return bar, gap, max(1, min(self.MAX_BARS, (self.width() - 8 + gap) // (bar + gap)))
+
+    def _tick(self) -> None:
+        sp = self.player.spectrum
+        if sp is None:
+            self.timer.stop()
+            return
+        now = time.monotonic()
+        dt, self._last = now - self._last, now
+        sp.set_bands(self._geometry()[2])
+        self.heights = sp.frame(self.player.now_us(), dt)
+        self.update()
+        if not self.player.playing and sp.resting():
+            self.timer.stop()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), self.palette().base())
+        if not self.heights:
+            return
+        bar, gap, count = self._geometry()
+        heights = self.heights[:count]
+        total = len(heights) * (bar + gap) - gap
+        x = (self.width() - total) / 2
+        bottom, room = self.height() - 2, self.height() - 4
+        gradient = QLinearGradient(0, bottom, 0, bottom - room)  # cava's: the colour shows the height
+        for at, name in ((0.0, "sapphire"), (0.45, "mauve"), (1.0, "pink")):
+            gradient.setColorAt(at, icons.color(name))
+        for h in heights:
+            if (px := h * room) >= 1:
+                painter.fillRect(QRectF(x, bottom - px, bar, px), gradient)
+            x += bar + gap
 
 
 class PlaylistView(QWidget):
@@ -647,6 +780,8 @@ class PlaylistView(QWidget):
         box.setSpacing(0)
         box.addWidget(self.header)
         box.addWidget(self.list)
+        self.bars = Bars(player)
+        box.addWidget(self.bars)
         self.setFocusProxy(self.list)
         self._row_height = 0  # the file list's (match())
         self._shown: list[str] = []  # the tracks the items were made from
@@ -654,6 +789,8 @@ class PlaylistView(QWidget):
         player.track_changed.connect(self.refresh)
         player.playing_changed.connect(lambda _: self._update_header())
         player.options_changed.connect(self._update_header)
+        player.options_changed.connect(self._update_bars)
+        self._update_bars()
         self.refresh()
 
     def match(self, font: QFont, row_height: int, top: int) -> None:
@@ -663,6 +800,8 @@ class PlaylistView(QWidget):
         self.header.setFont(font)
         self._row_height = row_height
         self.header.setFixedHeight(max(top, self.header.fontMetrics().height()))
+        self.bars.setFont(font)
+        self.bars.setFixedHeight(Bars.ROWS * row_height)
         self._shown = []  # make the items again, in the new size
         self.refresh()
 
@@ -707,6 +846,9 @@ class PlaylistView(QWidget):
             self.list.move_to(index)
             self.list.scrollToItem(self.list.item(index), QAbstractItemView.ScrollHint.PositionAtCenter)
 
+    def _update_bars(self) -> None:
+        self.bars.setVisible(self.player.visualizer and self.player.spectrum is not None)
+
     def _update_header(self) -> None:
         p = self.player
         state = "playing" if p.playing else "paused" if p.current else "stopped"
@@ -714,7 +856,7 @@ class PlaylistView(QWidget):
             ([f"speed {music.format_speed(p.speed)}"] if p.speed != 1.0 else [])
         self.header.setText(f"<b>Playlist</b> — {len(p.tracks)} track(s), {state}, {', '.join(extras)}"
                             "   <span style='color:gray'>Enter play · Space pause · n/N next/prev · "
-                            "←/→ seek · { } speed · d remove · q close</span>")
+                            "←/→ seek · { } speed · d remove · v bars · q close</span>")
 
     def _key_command(self, cmd: str) -> None:
         p, row = self.player, self.list.currentRow()
@@ -747,6 +889,11 @@ class PlaylistView(QWidget):
             p.set_shuffle(not p.shuffle)
         elif cmd == "repeat":
             p.cycle_repeat()
+        elif cmd == "bars":
+            if p.spectrum is None:
+                p.message.emit("The bars need numpy (pip install numpy)")
+            else:
+                p.set_visualizer(not p.visualizer)
         elif cmd == "o" and 0 <= row < len(p.tracks):
             self.goto.emit(p.tracks[row])
         elif cmd == ":":

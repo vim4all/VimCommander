@@ -181,7 +181,7 @@ Open specific folders with `python main.py ~/projects ~/Downloads`. With no argu
 | [pyte](https://github.com/selectel/pyte) | the [terminal pane](#terminal-pane) | optional |
 | [PyYAML](https://pyyaml.org/) | [YAML trees](#json-and-yaml) | optional |
 | [Pygments](https://pygments.org/) | source code in colour | optional |
-| [numpy](https://numpy.org/) | fast wireframes of big [3D models](#3d-models) | optional |
+| [numpy](https://numpy.org/) | fast wireframes of big [3D models](#3d-models), the [music player](#music-player)'s spectrum bars | optional |
 
 All of them are in `requirements.txt`; without an optional one, everything else still works.
 
@@ -966,12 +966,15 @@ The player is one slim row at the bottom of the window, shown when music starts:
 | `+` / `-` | louder / quieter |
 | `}` / `{` / `0` | faster / slower / normal speed |
 | `s` / `r` | shuffle on / off, next repeat mode |
+| `v` | the bars on / off |
 | `d`, `x` or `Del` | take the track off the list (the file stays) |
 | `o` | show the file in the file pane |
 | `Esc`, `h`, `Tab` or `Ctrl-w h/l/w` | back to the files (the playlist stays; `Tab` goes back into it) |
 | `q` | close the playlist (the music goes on) |
 
-Drop files or folders on the playlist to add them. `:play save NAME` writes it as `NAME.m3u8` in the pane's folder, with relative paths, so it works when the folder moves; `gm` on it plays it again. Volume, speed, shuffle and repeat are saved in the config's `player`.
+Under the list, bars like [cava](https://github.com/karlstav/cava)'s show the music's spectrum, bass on the left, in the theme's colours (they need numpy). They follow what you hear, and they only take samples from the player while they're on screen.
+
+Drop files or folders on the playlist to add them. `:play save NAME` writes it as `NAME.m3u8` in the pane's folder, with relative paths, so it works when the folder moves; `gm` on it plays it again. Volume, speed, shuffle, repeat and the bars are saved in the config's `player`.
 
 ## Panes and layout
 
@@ -1167,7 +1170,7 @@ If the file has a syntax error, the app tells you and uses defaults. It saves no
   "rules": [],
   "thumbnail_size": 128,
   "share": {"port": 0, "minutes": 15, "upload": true},
-  "player": {"volume": 70, "shuffle": false, "repeat": "all", "speed": 1.0},
+  "player": {"volume": 70, "shuffle": false, "repeat": "all", "speed": 1.0, "visualizer": true},
   "number": false, "relativenumber": false,
   "ignorecase": true, "smartcase": true, "hlsearch": true, "wrapscan": true,
   "clipboard": "",
@@ -1214,7 +1217,7 @@ If the file has a syntax error, the app tells you and uses defaults. It saves no
 | `icon_font` | the Nerd Font the icons come from; `""` = the first one installed (any, e.g. *0xProto Nerd Font Mono* or *Symbols Nerd Font*) |
 | `git` | [git](#git) status colors and branch (`:set git`) |
 | `columns` | [Miller columns](#miller-columns) (`:set columns`) |
-| `player` | the [music player](#music-player): `volume` (0–100), `shuffle`, `repeat` (`"all"`, `"one"` or `"off"`), `speed` (0.25–4, `1.0` = normal); the player saves them when you change them |
+| `player` | the [music player](#music-player): `volume` (0–100), `shuffle`, `repeat` (`"all"`, `"one"` or `"off"`), `speed` (0.25–4, `1.0` = normal), `visualizer` (the bars under the playlist); the player saves them when you change them |
 | `rules` | the [folder rules](#folder-rules) for `:rules` |
 | `thumbnail_size` | size of the [thumbnails](#thumbnail-grid) in pixels, 48–320 (Ctrl+wheel in the grid changes it) |
 | `share` | [sharing with a phone](#share-with-a-phone): `port` (`0` = any free port), `minutes` until it stops, `upload` (may the phone send files) |

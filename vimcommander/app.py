@@ -288,7 +288,7 @@ HELP = """\
 &nbsp;&nbsp;:mount / :umount = mount this SSH folder with sshfs in the terminal pane (WSL on Windows)
 <b>Music</b>: gm = play the tagged items, the folder or .m3u under the cursor, or from the file under the cursor
 &nbsp;&nbsp;gM = pause / resume, ]m / [m = next / previous track, media keys too; a slim player bar shows at the bottom
-&nbsp;&nbsp;Ctrl-w m = the playlist in the other pane (Enter play, Space pause, n N, ← → seek, { } speed, d remove, q close)
+&nbsp;&nbsp;Ctrl-w m = the playlist in the other pane (Enter play, Space pause, n N, ← → seek, { } speed, d remove, v bars, q close)
 &nbsp;&nbsp;:play off = stop, :play shuffle | repeat | volume 50 | speed 1.5 | seek +10 | save NAME (an .m3u8 here)
 <b>Memory map</b>: Ctrl-q on a linker .map (GNU ld, Keil) or .elf = Flash / RAM bars and a treemap of sections, objects, functions
 <b>3D model</b>: Ctrl-q on a .step / .stp / .stl file = the shaded model; drag = rotate, right-drag = pan, wheel = zoom, double-click = reset

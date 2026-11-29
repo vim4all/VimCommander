@@ -45,7 +45,8 @@ vimcommander/
   diffview.py            the diff window
   shelf.py               the shelf panel
   music.py               the player's playlists: audio files, album order, .m3u, shuffle (pure Python)
-  player.py              the music player: QtMultimedia, the bottom bar, the playlist pane
+  player.py              the music player: QtMultimedia, the bottom bar, the playlist pane, the bars
+  spectrum.py            the player's cava-like bars: FFT into log bands, auto scale, falling bars (numpy)
   sizing.py              tool windows sized to fit the screen
   cleanup.py             :reclaim and :dupes (pure Python)
   memmap.py              firmware memory maps: GNU ld / Keil .map and ELF parsing (pure Python)
@@ -101,7 +102,7 @@ tests/
   sshserver.py           the small SSH server those tests use
   test_tools.py          fuzzy matching, descriptions, bulk rename, compare, activity
   test_trash.py          the trash on Linux and Windows, restoring, the saved undo history
-  test_music.py          playlists, .m3u, the player's order, repeat, shuffle and removing tracks, the bar's and playlist's icons
+  test_music.py          playlists, .m3u, the player's order, repeat, shuffle and removing tracks, the bar's and playlist's icons, the spectrum bars
 ```
 
 ## Keys and commands
