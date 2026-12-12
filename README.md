@@ -19,7 +19,8 @@ Total Commander's layout · vim's keyboard · previews for everything from code 
 [Quick start](#quick-start) ·
 [Cheat sheet](#cheat-sheet) ·
 [Key reference](#key-reference) ·
-[Configuration](#configuration)
+[Configuration](#configuration) ·
+[Blog post](https://vim4all.github.io/posts/VimCommander-file-manager-with-vim-keys/)
 
 ![VimCommander in Catppuccin Mocha: moving through a firmware project with j, l and h while quick view shows a folder graph, a linker map, a scope capture as a plot, a 3D model and a README](docs/demo.gif)
 
@@ -1406,4 +1407,4 @@ Things that work differently from what you might expect (planned features are in
 
 ## License
 
-[MIT](LICENSE) © 2026 Bohdan Pakhaliuk
+[MIT](LICENSE) © 2026 [Bohdan Pakhaliuk](https://vim4all.github.io)
