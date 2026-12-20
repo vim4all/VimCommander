@@ -1,0 +1,46 @@
+name: Publish to PyPI
+
+# Builds the sdist and wheel and uploads them to PyPI with trusted publishing
+# (no API token). Runs when a GitHub Release is published, or by hand
+# (Actions → Publish to PyPI → Run workflow).
+# One-time setup on pypi.org: Account → Publishing → add a pending publisher:
+#   project vimcommander, owner vim4all, repo VimCommander,
+#   workflow pypi.yml, environment pypi.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build sdist and wheel
+        # Run from outside the checkout: the repo's own build.py would
+        # shadow the "build" package.
+        run: |
+          pip install build twine
+          cd "$RUNNER_TEMP"
+          python -I -m build --outdir "$GITHUB_WORKSPACE/dist" "$GITHUB_WORKSPACE"
+          twine check "$GITHUB_WORKSPACE"/dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
