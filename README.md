@@ -7,6 +7,7 @@
 Total Commander's layout · vim's keyboard · previews for everything from code to linker maps and 3D models
 
 [![Release](https://img.shields.io/github/v/release/vim4all/VimCommander?style=flat-square&color=89b4fa&labelColor=1e1e2e)](https://github.com/vim4all/VimCommander/releases/latest)
+[![PyPI](https://img.shields.io/pypi/v/vimcommander?style=flat-square&color=89b4fa&labelColor=1e1e2e&logo=pypi&logoColor=89b4fa)](https://pypi.org/project/vimcommander/)
 [![Tests](https://img.shields.io/github/actions/workflow/status/vim4all/VimCommander/tests.yml?branch=main&style=flat-square&label=tests&labelColor=1e1e2e)](https://github.com/vim4all/VimCommander/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-a6e3a1?style=flat-square&labelColor=1e1e2e)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-f9e2af?style=flat-square&labelColor=1e1e2e&logo=python&logoColor=f9e2af)](#installation)
@@ -146,14 +147,14 @@ Download `VimCommander-*-windows-x64.zip` from the [**latest release**](https://
 
 ### Linux and macOS (and Windows): pipx
 
-With [pipx](https://pipx.pypa.io/) and Python 3.10 or newer, one command installs VimCommander in its own environment and puts `vimcommander` on your PATH:
+VimCommander is on [PyPI](https://pypi.org/project/vimcommander/). With [pipx](https://pipx.pypa.io/) and Python 3.10 or newer, one command installs it in its own environment and puts `vimcommander` on your PATH:
 
 ```bash
-pipx install git+https://github.com/vim4all/VimCommander.git
+pipx install vimcommander
 vimcommander                  # or: vimcommander ~/projects ~/Downloads
 ```
 
-`pipx upgrade vimcommander` updates it, and `pipx uninstall vimcommander` removes it. (`uv tool install git+https://github.com/vim4all/VimCommander.git` works the same way.)
+`pipx upgrade vimcommander` updates it, and `pipx uninstall vimcommander` removes it. (`uv tool install vimcommander` works the same way. For the latest code from `main`: `pipx install git+https://github.com/vim4all/VimCommander.git`.)
 
 ### From source (Linux, macOS, Windows)
 
