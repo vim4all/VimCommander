@@ -108,6 +108,20 @@ class MemMapTest(unittest.TestCase):
         self.assertEqual(child(ram.tree, "._user_heap_stack", "(reserved: heap / stack)").size, 0x600)
         self.assertNotIn(".debug_info", [c.name for c in flash.tree.children + ram.tree.children])
 
+    def test_gnu_zeroed_sections_with_a_load_address(self):
+        # ST's linker scripts give .bss and the heap / stack block a load address in Flash too
+        # (ld prints one), but they have no contents there: Flash is still code + .data's values
+        text = GNU.replace("0x0000000020000010       0x40\n",
+                           "0x0000000020000010       0x40 load address 0x0000000008000410\n")
+        text = text.replace("0x0000000020000050      0x600\n",
+                            "0x0000000020000050      0x600 load address 0x0000000008000410\n")
+        self.assertEqual(text.count("load address"), 3)
+        ram, flash = memmap.parse(self.write("fw.map", text)).regions
+        self.assertEqual(flash.used, 0x100 + 0x300 + 0x10)
+        self.assertEqual(ram.used, 0x10 + 0x40 + 0x600)
+        self.assertEqual([c.name for c in flash.tree.children if "initial values" in c.name],
+                         [".data (initial values)"])
+
     def test_keil(self):
         m = memmap.parse(self.write("fw.map", KEIL))
         flash, ram = m.regions

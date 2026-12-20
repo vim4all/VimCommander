@@ -237,7 +237,9 @@ def parse_gnu(text: str) -> MemMap | None:
         kind = section_kind(name)
         _add_section(home.tree, name, kind, size, items)
         load = region_of(lma) if lma is not None and regions[0].length else None
-        if load is not None and load is not home:
+        # ld prints a load address for .bss and the heap / stack block too (ST's linker
+        # scripts), but zeroed and reserved space has nothing to copy, so nothing in Flash
+        if load is not None and load is not home and kind not in ("bss", "stack"):
             _add_section(load.tree, f"{name} (initial values)", kind, size, items)
     if not used:
         return None
