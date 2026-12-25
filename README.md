@@ -14,6 +14,7 @@ Total Commander's layout · vim's keyboard · previews for everything from code 
 [![Qt 6](https://img.shields.io/badge/Qt-PySide6-a6e3a1?style=flat-square&labelColor=1e1e2e&logo=qt&logoColor=a6e3a1)](https://doc.qt.io/qtforpython-6/)
 [![Platforms](https://img.shields.io/badge/Windows%20·%20macOS%20·%20Linux-cba6f7?style=flat-square&labelColor=1e1e2e)](#installation)
 [![Catppuccin](https://img.shields.io/badge/themes-Catppuccin-f5c2e7?style=flat-square&labelColor=1e1e2e)](#colors)
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25626022-89b4fa?style=flat-square&labelColor=1e1e2e)](https://doi.org/10.5281/zenodo.25626022)
 
 [**Download**](https://github.com/vim4all/VimCommander/releases/latest) ·
 [Screenshots](#screenshots) ·
@@ -1405,6 +1406,29 @@ Things that work differently from what you might expect (planned features are in
 - `y` / `d` don't combine with `n`, `N`, `f`, `;` and `,`, because `yn`, `yf` and so on already have their own meanings (copy name, copy path).
 - On Windows with WSL, the Windows exe and WSL use separate zoxide databases.
 - The music player's media keys work only while VimCommander is the active window, and it doesn't read tags (artist, album): tracks show by file name. Under WSL it plays through WSLg's PulseAudio.
+
+## How to cite
+
+If VimCommander helps your research or teaching, you can cite it. It is archived on [Zenodo](https://doi.org/10.5281/zenodo.25626022) with a DOI that always leads to the latest version:
+
+> Pakhaliuk, B. (2026). *VimCommander: a two-pane graphical file manager driven with vim keys* (Version 0.4.1) [Computer software]. Zenodo. [https://doi.org/10.5281/zenodo.25626022](https://doi.org/10.5281/zenodo.25626022)
+
+<details>
+<summary>BibTeX</summary>
+
+```bibtex
+@software{pakhaliuk2026vimcommander,
+  author    = {Pakhaliuk, Bohdan},
+  title     = {VimCommander: a two-pane graphical file manager driven with vim keys},
+  year      = {2026},
+  version   = {0.4.1},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25626022},
+  url       = {https://doi.org/10.5281/zenodo.25626022}
+}
+```
+
+</details>
 
 ## License
 
