@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QDialog, QHBoxLa
 
 import tempfile
 
+from . import __version__
 from . import archive, clipboard, config, gitstatus, graphview, pdftools, preview, remote, rules
 from .actions import ACTIONS, ALIASES, COMMANDS, needs_argument, resolve
 from .shelf import Shelf
@@ -5488,10 +5489,41 @@ def broken_pyside(python: tuple = sys.version_info[:2], pyside: str = PySide6.__
     return python < (3, 12) and pyside.split(".")[:2] == ["6", "12"]
 
 
+USAGE = """\
+Usage: vimcommander [LEFT_FOLDER] [RIGHT_FOLDER]
+
+A two-pane graphical file manager driven with vim keys.
+Without folders it reopens the ones you had last time.
+
+Options:
+  -h, --help     show this help and exit
+  -V, --version  show the version and exit
+
+In the app, F1 or :help lists the keys.
+https://github.com/vim4all/VimCommander"""
+
+
+def info_text(args: list[str]) -> str | None:
+    """What --help or --version (the first of them in args) prints; None starts the app."""
+    for arg in args:
+        if arg in ("-h", "--help"):
+            return USAGE
+        if arg in ("-V", "--version"):
+            return f"VimCommander {__version__}"
+    return None
+
+
 def main() -> None:
     if sys.stderr is None:
         sys.excepthook = show_exception
+    info = info_text(sys.argv[1:])
+    if info is not None and sys.stdout is not None:
+        print(info)
+        return
     app = QApplication(sys.argv)
+    if info is not None:  # the Windows exe has no console to print to
+        QMessageBox.information(None, "VimCommander", info)
+        return
     app.setApplicationName("VimCommander")
     if broken_pyside():
         QMessageBox.warning(None, "PySide6 6.12 on Python " + platform.python_version(),

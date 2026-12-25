@@ -7,16 +7,16 @@ authors:
   - family-names: Pakhaliuk
     given-names: Bohdan
     orcid: "https://orcid.org/0000-0002-2303-5084"
-version: 0.4.1
-date-released: "2026-12-20"
+version: 0.4.2
+date-released: "2026-12-25"
 doi: "10.5281/zenodo.25626022"
 identifiers:
   - type: doi
     value: "10.5281/zenodo.25626022"
     description: "Zenodo, all versions (resolves to the latest)"
   - type: doi
-    value: "10.5281/zenodo.25626023"
-    description: "Zenodo, version 0.4.1"
+    value: "10.5281/zenodo.25631260"
+    description: "Zenodo, version 0.4.2"
 license: MIT
 repository-code: "https://github.com/vim4all/VimCommander"
 keywords:

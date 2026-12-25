@@ -155,7 +155,7 @@ pipx install vimcommander
 vimcommander                  # or: vimcommander ~/projects ~/Downloads
 ```
 
-`pipx upgrade vimcommander` updates it, and `pipx uninstall vimcommander` removes it. (`uv tool install vimcommander` works the same way. For the latest code from `main`: `pipx install git+https://github.com/vim4all/VimCommander.git`.)
+`vimcommander --help` shows the options and `--version` the version. `pipx upgrade vimcommander` updates it, and `pipx uninstall vimcommander` removes it. (`uv tool install vimcommander` works the same way. For the latest code from `main`: `pipx install git+https://github.com/vim4all/VimCommander.git`.)
 
 ### From source (Linux, macOS, Windows)
 
@@ -1411,7 +1411,7 @@ Things that work differently from what you might expect (planned features are in
 
 If VimCommander helps your research or teaching, you can cite it. It is archived on [Zenodo](https://doi.org/10.5281/zenodo.25626022) with a DOI that always leads to the latest version:
 
-> Pakhaliuk, B. (2026). *VimCommander: a two-pane graphical file manager driven with vim keys* (Version 0.4.1) [Computer software]. Zenodo. [https://doi.org/10.5281/zenodo.25626022](https://doi.org/10.5281/zenodo.25626022)
+> Pakhaliuk, B. (2026). *VimCommander: a two-pane graphical file manager driven with vim keys* (Version 0.4.2) [Computer software]. Zenodo. [https://doi.org/10.5281/zenodo.25626022](https://doi.org/10.5281/zenodo.25626022)
 
 <details>
 <summary>BibTeX</summary>
@@ -1421,7 +1421,7 @@ If VimCommander helps your research or teaching, you can cite it. It is archived
   author    = {Pakhaliuk, Bohdan},
   title     = {VimCommander: a two-pane graphical file manager driven with vim keys},
   year      = {2026},
-  version   = {0.4.1},
+  version   = {0.4.2},
   publisher = {Zenodo},
   doi       = {10.5281/zenodo.25626022},
   url       = {https://doi.org/10.5281/zenodo.25626022}
