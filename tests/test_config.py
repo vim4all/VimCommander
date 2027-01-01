@@ -131,6 +131,38 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class ConfigPathTest(unittest.TestCase):
+    """Where a packaged build keeps its settings."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = tmp.name
+        self.app = os.path.join(self.root, "VimCommander")
+        os.mkdir(self.app)
+
+    def path(self):
+        env = {k: v for k, v in os.environ.items() if k != "VIMCOMMANDER_CONFIG"}
+        with (mock.patch.dict(os.environ, env, clear=True),
+              mock.patch.object(config.sys, "frozen", True, create=True),
+              mock.patch.object(config.sys, "executable", os.path.join(self.app, "VimCommander.exe"))):
+            return config.config_path()
+
+    def test_portable_build_keeps_them_next_to_the_exe(self):
+        self.assertEqual(self.path(), os.path.join(self.app, "config.json"))
+
+    def test_winget_build_keeps_them_outside_its_folder(self):
+        # winget replaces the folder on an upgrade, so settings in it would be lost
+        open(os.path.join(self.root, "vim4all.VimCommander_Microsoft.Winget.Source_8wekyb3d8bbwe.db"), "w").close()
+        self.assertFalse(self.path().startswith(self.root), self.path())
+
+    def test_winget_folders(self):
+        root = r"C:\Users\me\AppData\Local\Microsoft\WinGet"
+        self.assertTrue(config.from_winget(root + r"\Packages\vim4all.VimCommander_x\VimCommander"))
+        self.assertTrue(config.from_winget(root + r"\Links"))
+        self.assertFalse(config.from_winget(r"C:\Tools\VimCommander"))
+
+
 @unittest.skipIf(WINDOWS or MAC, "$TERMINAL is only read on Linux and other Unixes")
 class DefaultTerminalTest(unittest.TestCase):
     def which(self, *found):

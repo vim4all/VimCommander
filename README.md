@@ -1147,7 +1147,7 @@ Where the file is:
 | Situation | Location |
 |---|---|
 | `VIMCOMMANDER_CONFIG` is set | that path |
-| standalone build (see below) | `config.json` next to the executable, so the folder is portable |
+| standalone build (see below), unless winget installed it | `config.json` next to the executable, so the folder is portable |
 | Linux | `~/.config/VimCommander/config.json` |
 | Windows | `%LOCALAPPDATA%\VimCommander\config.json` |
 | macOS | `~/Library/Preferences/VimCommander/config.json` |

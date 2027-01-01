@@ -3,10 +3,12 @@
 The file holds user options (window, font, programs, keys, commands) and
 state the app saves itself (launch bar, marks, last folders). It is found at,
 in order: $VIMCOMMANDER_CONFIG; config.json next to the executable of a
-packaged build (portable mode); config.json in Qt's AppConfigLocation.
+packaged build (portable mode, not when winget installed it); config.json in
+Qt's AppConfigLocation.
 """
 
 import copy
+import glob
 import json
 import os
 import re
@@ -133,11 +135,21 @@ def app_dir() -> str | None:
     return os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else None
 
 
+def from_winget(folder: str) -> bool:
+    """Did winget unpack the build in this folder?
+
+    It deletes the folder on every upgrade, settings included, so they can't
+    live there. winget's list of the files it unpacked is one folder up.
+    """
+    return ("\\winget\\" in folder.lower() + "\\"  # its Packages folder, or Links with the command aliases
+            or bool(glob.glob(os.path.join(glob.escape(os.path.dirname(folder)), "vim4all.VimCommander_*.db"))))
+
+
 def config_path() -> str:
     if path := os.environ.get("VIMCOMMANDER_CONFIG"):
         return path
-    if (folder := app_dir()) and (os.path.exists(os.path.join(folder, "config.json"))
-                                  or os.access(folder, os.W_OK)):
+    if (folder := app_dir()) and not from_winget(folder) and (
+            os.path.exists(os.path.join(folder, "config.json")) or os.access(folder, os.W_OK)):
         return os.path.join(folder, "config.json")
     base = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppConfigLocation)
     return os.path.join(base, "config.json")
