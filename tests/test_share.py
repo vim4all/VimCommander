@@ -64,8 +64,8 @@ class AddressTest(unittest.TestCase):
         return mock.patch.object(share, "_outgoing_address", side_effect=lambda host: table.get(host))
 
     def test_tailscale_up(self):
-        with self.outgoing({share.TAILSCALE_DNS: "100.75.46.3"}):
-            self.assertEqual(share.tailscale_address(), "100.75.46.3")
+        with self.outgoing({share.TAILSCALE_DNS: "100.101.102.103"}):
+            self.assertEqual(share.tailscale_address(), "100.101.102.103")
 
     def test_tailscale_down(self):
         # without Tailscale the route to its DNS address leaves through the LAN
@@ -75,11 +75,11 @@ class AddressTest(unittest.TestCase):
             self.assertIsNone(share.tailscale_address())
 
     def test_order(self):
-        table = {"10.255.255.255": "192.168.1.20", share.TAILSCALE_DNS: "100.75.46.3"}
+        table = {"10.255.255.255": "192.168.1.20", share.TAILSCALE_DNS: "100.101.102.103"}
         with self.outgoing(table), \
                 mock.patch.object(share.socket, "gethostbyname_ex",
-                                  return_value=("pc", [], ["127.0.1.1", "100.75.46.3", "10.0.0.5"])):
-            self.assertEqual(share.lan_addresses(), ["192.168.1.20", "10.0.0.5", "100.75.46.3"])
+                                  return_value=("pc", [], ["127.0.1.1", "100.101.102.103", "10.0.0.5"])):
+            self.assertEqual(share.lan_addresses(), ["192.168.1.20", "10.0.0.5", "100.101.102.103"])
 
     def test_fallback(self):
         with self.outgoing({}), mock.patch.object(share.socket, "gethostbyname_ex", side_effect=OSError):
